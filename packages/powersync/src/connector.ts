@@ -1,4 +1,4 @@
-import type { useTRPCClient } from "@app-starter-kit/api-client"
+import type { useTRPCClient } from "@kitchen-manager/api-client"
 import type {
   AbstractPowerSyncDatabase,
   PowerSyncBackendConnector,
@@ -29,6 +29,47 @@ function isFatal(err: unknown): boolean {
   return typeof code === "string" && FATAL_CODES.has(code)
 }
 
+// Map a local product row's optional columns to API fields. Columns missing from
+// the op stay undefined, which the API treats as "leave unchanged".
+function productFields(data: Record<string, unknown>) {
+  const amount = (value: unknown) =>
+    value === undefined ? undefined : value === null ? null : Number(value)
+  return {
+    barcode: data.barcode as string | null | undefined,
+    isNonFood: data.is_non_food === undefined ? undefined : Boolean(data.is_non_food),
+    nutritionBasis: data.nutrition_basis as "g" | "ml" | "unit" | null | undefined,
+    nutritionUnitId: data.nutrition_unit_id as string | null | undefined,
+    servingSize: amount(data.serving_size),
+    caloriesKcal: amount(data.calories_kcal),
+    proteinG: amount(data.protein_g),
+    carbsG: amount(data.carbs_g),
+    sugarG: amount(data.sugar_g),
+    fiberG: amount(data.fiber_g),
+    fatG: amount(data.fat_g),
+    saturatedFatG: amount(data.saturated_fat_g),
+    sodiumMg: amount(data.sodium_mg),
+    shelfLifeDays: amount(data.shelf_life_days),
+    openedShelfLifeDays: amount(data.opened_shelf_life_days),
+  }
+}
+
+// Map a local inventory row's optional columns to API fields. Columns missing
+// from the op stay undefined ("leave unchanged"); empty values become null.
+function inventoryFields(data: Record<string, unknown>) {
+  const text = (value: unknown) =>
+    value === undefined ? undefined : value === null || value === "" ? null : String(value)
+  const price = text(data.price)
+  return {
+    locationId: text(data.location_id),
+    expiresAt: text(data.expires_at),
+    // Required server-side; a missing value is left to the server default.
+    purchasedAt: text(data.purchased_at) ?? undefined,
+    openedAt: text(data.opened_at),
+    price: price === undefined || price === null ? price : Number(price),
+    notes: text(data.notes),
+  }
+}
+
 // Build the connector PowerSync uses to talk to our backend. It needs two things:
 // how to authenticate (fetchCredentials, supplied by the caller) and how to push
 // local writes upstream (uploadData). Reads (the download path) are handled by
@@ -49,32 +90,195 @@ export function createConnector(
 
       try {
         for (const op of tx.crud) {
-          if (op.table !== "notes") continue
           const data = op.opData ?? {}
 
-          switch (op.op) {
-            case UpdateType.PUT:
-              // A locally-created note. create upserts on the client-minted id,
-              // so a retried upload is idempotent.
-              await trpc.notes.create.mutate({
+          if (op.table === "notes") {
+            switch (op.op) {
+              case UpdateType.PUT:
+                // A locally-created note. create upserts on the client-minted id,
+                // so a retried upload is idempotent.
+                await trpc.notes.create.mutate({
+                  id: op.id,
+                  title: String(data.title ?? ""),
+                  body: String(data.body ?? ""),
+                })
+                break
+              case UpdateType.PATCH:
+                // A field change — send only what changed.
+                await trpc.notes.update.mutate({
+                  id: op.id,
+                  ...(data.title !== undefined ? { title: String(data.title) } : {}),
+                  ...(data.body !== undefined ? { body: String(data.body) } : {}),
+                })
+                break
+              case UpdateType.DELETE:
+                // A local delete becomes a soft delete server-side; the tombstone
+                // then removes the row from every device via the sync rules.
+                await trpc.notes.softDelete.mutate({ id: op.id })
+                break
+            }
+            continue
+          }
+
+          if (op.table === "product") {
+            switch (op.op) {
+              case UpdateType.PUT:
+                // Server enforces the (household_id, lower(name)) unique
+                // constraint; a CONFLICT here means another device wrote the
+                // same name first — isFatal() drops the local row (the winning
+                // row will sync back down). UI does a pre-check to avoid this
+                // in the happy path.
+                await trpc.products.create.mutate({
+                  id: op.id,
+                  name: String(data.name ?? ""),
+                  ...productFields(data),
+                })
+                break
+              case UpdateType.PATCH:
+                await trpc.products.update.mutate({
+                  id: op.id,
+                  ...(data.name !== undefined ? { name: String(data.name) } : {}),
+                  ...productFields(data),
+                  brandId: data.brand_id as string | null | undefined,
+                })
+                break
+              case UpdateType.DELETE:
+                await trpc.products.softDelete.mutate({ id: op.id })
+                break
+            }
+            continue
+          }
+
+          if (op.table === "brand") {
+            // Brands are only ever created on the device (see product-units.ts).
+            if (op.op === UpdateType.PUT) {
+              await trpc.brands.create.mutate({ id: op.id, name: String(data.name ?? "") })
+            }
+            continue
+          }
+
+          if (op.table === "product_conversion") {
+            // Never edited in place: a change is a delete + create.
+            if (op.op === UpdateType.PUT) {
+              await trpc.productConversions.create.mutate({
                 id: op.id,
-                title: String(data.title ?? ""),
-                body: String(data.body ?? ""),
+                productId: String(data.product_id ?? ""),
+                fromUnitId: String(data.from_unit_id ?? ""),
+                amount: Number(data.amount),
+                toUnitId: String(data.to_unit_id ?? ""),
               })
-              break
-            case UpdateType.PATCH:
-              // A field change — send only what changed.
-              await trpc.notes.update.mutate({
-                id: op.id,
-                ...(data.title !== undefined ? { title: String(data.title) } : {}),
-                ...(data.body !== undefined ? { body: String(data.body) } : {}),
-              })
-              break
-            case UpdateType.DELETE:
-              // A local delete becomes a soft delete server-side; the tombstone
-              // then removes the row from every device via the sync rules.
-              await trpc.notes.softDelete.mutate({ id: op.id })
-              break
+            } else if (op.op === UpdateType.DELETE) {
+              await trpc.productConversions.delete.mutate({ id: op.id })
+            }
+            continue
+          }
+
+          if (op.table === "location") {
+            switch (op.op) {
+              case UpdateType.PUT:
+                await trpc.locations.create.mutate({ id: op.id, name: String(data.name ?? "") })
+                break
+              case UpdateType.PATCH:
+                if (data.name !== undefined) {
+                  await trpc.locations.rename.mutate({ id: op.id, name: String(data.name) })
+                }
+                break
+              case UpdateType.DELETE:
+                await trpc.locations.delete.mutate({ id: op.id })
+                break
+            }
+            continue
+          }
+
+          if (op.table === "household") {
+            // The row is created server-side at sign-up; devices only set the currency.
+            if (op.op === UpdateType.PATCH && typeof data.currency === "string") {
+              await trpc.households.update.mutate({ currency: data.currency })
+            }
+            continue
+          }
+
+          if (op.table === "inventory") {
+            switch (op.op) {
+              case UpdateType.PUT:
+                // Create or offline-retry upsert. Client minted the id; server
+                // uses onConflictDoUpdate so repeated uploads are idempotent.
+                await trpc.inventory.create.mutate({
+                  id: op.id,
+                  productId: String(data.product_id ?? ""),
+                  qty: Number(data.qty ?? 0),
+                  unitId: String(data.unit_id ?? ""),
+                  ...inventoryFields(data),
+                })
+                break
+              case UpdateType.PATCH:
+                // Only send the fields that changed. productId is intentionally
+                // immutable at the API, so it's never sent.
+                await trpc.inventory.update.mutate({
+                  id: op.id,
+                  ...(data.qty !== undefined ? { qty: Number(data.qty) } : {}),
+                  ...(data.unit_id !== undefined ? { unitId: String(data.unit_id) } : {}),
+                  ...inventoryFields(data),
+                })
+                break
+              case UpdateType.DELETE:
+                await trpc.inventory.softDelete.mutate({ id: op.id })
+                break
+            }
+          }
+
+          if (op.table === "inventory_event") {
+            const amount = (value: unknown) =>
+              value === undefined || value === null ? value : Number(value)
+            switch (op.op) {
+              case UpdateType.PUT:
+                await trpc.inventoryEvents.create.mutate({
+                  id: op.id,
+                  inventoryId: String(data.inventory_id ?? ""),
+                  kind: data.kind as "used" | "wasted" | "adjusted" | "moved" | "opened",
+                  qty: amount(data.qty),
+                  unitId: data.unit_id as string | null | undefined,
+                  reason: data.reason as "expired" | "spoiled" | "other" | null | undefined,
+                  locationId: data.location_id as string | null | undefined,
+                  occurredAt: data.occurred_at as string | undefined,
+                })
+                break
+              case UpdateType.PATCH:
+                await trpc.inventoryEvents.update.mutate({
+                  id: op.id,
+                  qty: amount(data.qty) ?? undefined,
+                  unitId: (data.unit_id as string | null | undefined) ?? undefined,
+                  reason: data.reason as "expired" | "spoiled" | "other" | null | undefined,
+                  occurredAt: data.occurred_at as string | undefined,
+                })
+                break
+              case UpdateType.DELETE:
+                await trpc.inventoryEvents.softDelete.mutate({ id: op.id })
+                break
+            }
+            continue
+          }
+
+          if (op.table === "unit") {
+            // Only named units are written on a device; standard units are
+            // server-managed reference data.
+            switch (op.op) {
+              case UpdateType.PUT:
+                await trpc.productUnits.create.mutate({
+                  id: op.id,
+                  productId: String(data.product_id ?? ""),
+                  name: String(data.name ?? ""),
+                })
+                break
+              case UpdateType.PATCH:
+                if (data.name !== undefined) {
+                  await trpc.productUnits.rename.mutate({ id: op.id, name: String(data.name) })
+                }
+                break
+              case UpdateType.DELETE:
+                await trpc.productUnits.delete.mutate({ id: op.id })
+                break
+            }
           }
         }
         await tx.complete()

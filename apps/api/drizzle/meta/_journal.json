@@ -22,6 +22,76 @@
       "when": 1786671658000,
       "tag": "0002_powersync_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790555699027,
+      "tag": "0003_product_data_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790608706080,
+      "tag": "0004_admin_plugin",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1790982103703,
+      "tag": "0005_inventory_data_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791139824337,
+      "tag": "0006_product_barcode",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796359778431,
+      "tag": "0007_product_nutrition",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796393497813,
+      "tag": "0008_brand_and_conversions",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796583819001,
+      "tag": "0009_inventory_item_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796590400246,
+      "tag": "0010_product_named_units",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796599251517,
+      "tag": "0011_inventory_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796610294337,
+      "tag": "0012_nutrition_per_unit",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { useTRPC } from "@app-starter-kit/api-client"
+import { useTRPC } from "@kitchen-manager/api-client"
 import { usePowerSync, useQuery as usePowerSyncQuery } from "@powersync/react"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
@@ -20,13 +20,41 @@ function AuthBar() {
           <span className="text-neutral-400">
             Signed in as <span className="text-neutral-100">{session.user.email}</span>
           </span>
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="rounded-md border border-neutral-700 px-3 py-1 text-neutral-300 transition hover:border-neutral-500 hover:text-neutral-100"
-          >
-            Sign out
-          </button>
+          <span className="flex gap-2">
+            <Link
+              to="/products"
+              className="rounded-md border border-neutral-700 px-3 py-1 text-neutral-300 transition hover:border-neutral-500 hover:text-neutral-100"
+            >
+              Products
+            </Link>
+            <Link
+              to="/inventory"
+              className="rounded-md border border-neutral-700 px-3 py-1 text-neutral-300 transition hover:border-neutral-500 hover:text-neutral-100"
+            >
+              Inventory
+            </Link>
+            <Link
+              to="/settings"
+              className="rounded-md border border-neutral-700 px-3 py-1 text-neutral-300 transition hover:border-neutral-500 hover:text-neutral-100"
+            >
+              Settings
+            </Link>
+            {session.user.role === "admin" && (
+              <Link
+                to="/admin"
+                className="rounded-md border border-amber-800 bg-amber-950/40 px-3 py-1 text-amber-300 transition hover:border-amber-700 hover:text-amber-200"
+              >
+                Admin
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="rounded-md border border-neutral-700 px-3 py-1 text-neutral-300 transition hover:border-neutral-500 hover:text-neutral-100"
+            >
+              Sign out
+            </button>
+          </span>
         </>
       ) : (
         <>
@@ -227,11 +255,11 @@ function NoteList() {
 function Home() {
   return (
     <main className="min-h-screen bg-neutral-950 text-neutral-100">
-      <div className="mx-auto max-w-2xl px-6 py-16">
+      <div className="mx-auto max-w-5xl px-6 py-16">
         <AuthBar />
         <header className="mb-10">
           <h1 className="bg-gradient-to-r from-sky-400 to-indigo-400 bg-clip-text text-5xl font-bold tracking-tight text-transparent">
-            App Starter Kit
+            Just in Thyme
           </h1>
           <p className="mt-2 italic text-neutral-400">web · desktop · mobile — one stack</p>
           <p className="mt-4 text-xs uppercase tracking-widest text-neutral-500">
@@ -245,7 +273,7 @@ function Home() {
 
         <footer className="mt-12 text-xs leading-relaxed text-neutral-600">
           Wired to a real tRPC backend via{" "}
-          <span className="font-mono">@app-starter-kit/api-client</span>. Swap the{" "}
+          <span className="font-mono">@kitchen-manager/api-client</span>. Swap the{" "}
           <span className="font-mono">example</span> router for your own to start building.
         </footer>
       </div>

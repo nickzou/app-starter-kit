@@ -1,4 +1,8 @@
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
 @import "tailwindcss";
+@import "@kitchen-manager/design-tokens/tokens.css";
 
 * {
   box-sizing: border-box;
@@ -12,4 +16,32 @@ body,
 
 body {
   margin: 0;
+}
+
+/* Native <button> defaults to cursor: default per modern spec (Chrome 2016+).
+   For a design system of interactive buttons, that's the wrong UX cue — restore
+   the pre-spec pointer and signal disabled state explicitly. Does not affect
+   touch/mobile. */
+button:not(:disabled) {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* BarcodeScanner reticle: glowing scan line sweeps top↔bottom inside the aim
+   box. Tailwind 4's @theme keyframes land on utility classes automatically,
+   but defining this once in CSS keeps the arbitrary-value churn out of the
+   component. */
+@keyframes barcode-scanline {
+  0%,
+  100% {
+    top: 0%;
+  }
+  50% {
+    top: calc(100% - 2px);
+  }
+}
+.animate-barcode-scanline {
+  animation: barcode-scanline 2.2s ease-in-out infinite;
 }

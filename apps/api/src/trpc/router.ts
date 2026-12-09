@@ -1,12 +1,30 @@
 import { router } from "./init"
+import { brandsRouter } from "./routers/brands"
 import { exampleRouter } from "./routers/example"
+import { householdsRouter } from "./routers/households"
+import { inventoryRouter } from "./routers/inventory"
+import { inventoryEventsRouter } from "./routers/inventory-events"
+import { locationsRouter } from "./routers/locations"
 import { notesRouter } from "./routers/notes"
+import { productConversionsRouter } from "./routers/product-conversions"
+import { productUnitsRouter } from "./routers/product-units"
+import { productsRouter } from "./routers/products"
+import { unitsRouter } from "./routers/units"
 
 export const appRouter = router({
+  brands: brandsRouter,
   example: exampleRouter,
+  households: householdsRouter,
+  inventory: inventoryRouter,
+  inventoryEvents: inventoryEventsRouter,
+  locations: locationsRouter,
   notes: notesRouter,
+  productConversions: productConversionsRouter,
+  productUnits: productUnitsRouter,
+  products: productsRouter,
+  units: unitsRouter,
 })
 
-// The single type the clients import (@app-starter-kit/api/router) to get
+// The single type the clients import (@kitchen-manager/api/router) to get
 // end-to-end type safety against this server — no codegen, no duplication.
 export type AppRouter = typeof appRouter

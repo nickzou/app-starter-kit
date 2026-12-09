@@ -1,17 +1,18 @@
 {
   "expo": {
-    "name": "App Starter Kit",
-    "slug": "app-starter-kit-mobile",
+    "name": "Just in Thyme",
+    "slug": "kitchen-manager-mobile",
     "version": "1.0.0",
-    "scheme": "appstarterkit",
+    "scheme": "kitchenmanager",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
+      "bundleIdentifier": "com.example.kitchenmanager.mobile",
       "supportsTablet": true
     },
     "android": {
-      "package": "com.example.appstarterkit.mobile",
+      "package": "com.example.kitchenmanager.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,6 +24,25 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["expo-secure-store", "expo-web-browser"]
+    "plugins": [
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Just in Thyme uses the camera to scan barcodes on your groceries.",
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "1ead5895-cac6-4426-a460-cd47f18d71e8"
+      }
+    }
   }
 }

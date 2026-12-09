@@ -1,4 +1,4 @@
-import { jwtClient } from "better-auth/client/plugins"
+import { adminClient, jwtClient } from "better-auth/client/plugins"
 import { createAuthClient } from "better-auth/react"
 import { getConfig } from "./config"
 
@@ -14,13 +14,16 @@ const useTokens =
   typeof window !== "undefined" &&
   (window.location.protocol === "tauri:" || window.location.hostname === "tauri.localhost")
 
-const TOKEN_KEY = "appstarterkit.token"
+const TOKEN_KEY = "kitchenmanager.token"
 
 export const authClient = createAuthClient({
   baseURL: getConfig().apiUrl,
   // jwtClient() exposes authClient.token(), which mints the short-lived JWT the
   // PowerSync connector hands to the sync service (verified via /api/auth/jwks).
-  plugins: [jwtClient()],
+  // adminClient() exposes authClient.admin.* (listUsers, banUser, removeUser,
+  // setRole, ...) — the server-side gate on the /admin endpoints ensures a
+  // non-admin caller gets 403 regardless of what the client tries.
+  plugins: [jwtClient(), adminClient()],
   fetchOptions: useTokens
     ? {
         onSuccess: (ctx) => {
@@ -35,7 +38,22 @@ export const authClient = createAuthClient({
     : undefined,
 })
 
-export const { signIn, signUp, useSession } = authClient
+export const {
+  signIn,
+  signUp,
+  useSession,
+  changePassword,
+  deleteUser,
+  requestPasswordReset,
+  resetPassword,
+} = authClient
+
+// (Re)send the verification email. The API rewrites the link's callbackURL to
+// the public web /verified page regardless of what we pass, so one link works
+// from web, desktop, and mobile — we just name the destination here for clarity.
+export function resendVerificationEmail(email: string) {
+  return authClient.sendVerificationEmail({ email, callbackURL: "/verified" })
+}
 
 // The tRPC client (lib/api.tsx) attaches this as an Authorization: Bearer token.
 // On desktop it returns the stored token; on web it returns null so the session

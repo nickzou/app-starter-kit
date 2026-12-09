@@ -1,8 +1,8 @@
-name: app-starter-kit-dev
+name: kitchen-manager-dev
 
 # Local development services. One command to a real Postgres + PowerSync:
 #   docker compose up -d
-# (Production runtime lives in deploy/docker-compose.yml.)
+# (Production runtime lives in deploy/stack/docker-compose.yml — one per env.)
 
 services:
   postgres:
@@ -14,13 +14,13 @@ services:
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-app_starter_kit}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_starter_kit}
-      POSTGRES_DB: ${POSTGRES_DB:-app_starter_kit}
+      POSTGRES_USER: ${POSTGRES_USER:-kitchen_manager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kitchen_manager}
+      POSTGRES_DB: ${POSTGRES_DB:-kitchen_manager}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app_starter_kit} -d ${POSTGRES_DB:-app_starter_kit}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kitchen_manager} -d ${POSTGRES_DB:-kitchen_manager}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -33,13 +33,13 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-app_starter_kit}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_starter_kit}
+      POSTGRES_USER: ${POSTGRES_USER:-kitchen_manager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kitchen_manager}
       POSTGRES_DB: powersync
     volumes:
       - powersync_storage_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app_starter_kit} -d powersync"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kitchen_manager} -d powersync"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -62,8 +62,8 @@ services:
       - ./powersync:/config
     environment:
       POWERSYNC_CONFIG_PATH: /config/service.yaml
-      PS_DATA_SOURCE_URI: postgresql://${POSTGRES_USER:-app_starter_kit}:${POSTGRES_PASSWORD:-app_starter_kit}@postgres:5432/${POSTGRES_DB:-app_starter_kit}
-      PS_STORAGE_SOURCE_URI: postgresql://${POSTGRES_USER:-app_starter_kit}:${POSTGRES_PASSWORD:-app_starter_kit}@powersync-storage:5432/powersync
+      PS_DATA_SOURCE_URI: postgresql://${POSTGRES_USER:-kitchen_manager}:${POSTGRES_PASSWORD:-kitchen_manager}@postgres:5432/${POSTGRES_DB:-kitchen_manager}
+      PS_STORAGE_SOURCE_URI: postgresql://${POSTGRES_USER:-kitchen_manager}:${POSTGRES_PASSWORD:-kitchen_manager}@powersync-storage:5432/powersync
       # The API runs on the host (`pnpm dev`, :3001), not in this compose file, so
       # the container reaches its JWKS endpoint via the host gateway (Better Auth's
       # jwt() plugin). Clients can't auth until the API is running.
@@ -82,6 +82,61 @@ services:
       interval: 5s
       timeout: 1s
       retries: 15
+
+  # Local email sink. nodemailer (apps/api) sends here over SMTP on :1025; open
+  # http://localhost:8025 to read verification emails. Nothing is delivered to
+  # the real world — same catch-all we use in CI and preview envs. Prod points
+  # SMTP_* at Resend instead (same code path — only env vars differ).
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # web UI + REST API
+
+  # Optional toolchain container for headless Linux hosts (a Hetzner workspace
+  # box running Claude Code, a CI-shaped sandbox, etc.) so the host only needs
+  # Docker — no Node, no pnpm. Not needed on local macOS dev; the host `pnpm
+  # dev` loop in README.md is unchanged.
+  #
+  # Usage:
+  #   docker compose up -d dev
+  #   docker compose exec dev pnpm install
+  #   docker compose exec dev pnpm --filter @kitchen-manager/api db:migrate
+  #   docker compose exec dev pnpm turbo dev --filter=@kitchen-manager/{web,api}
+  #
+  # Ports 3000 (web) and 3001 (api) are forwarded to the host so a browser on
+  # your laptop can reach a dev server running inside the container.
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    working_dir: /app
+    # Keep the container alive for `docker compose exec dev ...`; no server
+    # is started here on its own — you choose what to run inside.
+    command: ["sleep", "infinity"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    # Override the localhost-flavoured values from .env for the compose
+    # network — inside this container, services resolve by their service
+    # name (`postgres`, `mailpit`), not `localhost`. VITE_* URLs are used by the
+    # browser, outside this network, so those keep their `localhost` values.
+    # Anything added here must also be in turbo.json's dev `passThroughEnv`, or
+    # `turbo dev` drops it.
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kitchen_manager}:${POSTGRES_PASSWORD:-kitchen_manager}@postgres:5432/${POSTGRES_DB:-kitchen_manager}
+      SMTP_HOST: mailpit
+      # Listen on all interfaces so the forwarded web port is reachable.
+      DEV_HOST: 0.0.0.0
+    ports:
+      - "3000:3000"
+      - "3001:3001"
+    volumes:
+      - .:/app
 
 volumes:
   pgdata:

@@ -1,4 +1,4 @@
-# App Starter Kit
+# Kitchen Manager
 
 A monorepo starter for shipping the **same app to web, desktop, and mobile** off
 one self-hosted backend — with **end-to-end tests wired up for all three
@@ -9,14 +9,14 @@ surfaces**, and **offline-first sync via PowerSync**. Generated from a working r
 
 | Package | Path | What |
 |---|---|---|
-| `@app-starter-kit/web` | `apps/web` | TanStack Start web app (SSR); also the frontend the Tauri desktop shell wraps (`src-tauri/`) |
-| `@app-starter-kit/api` | `apps/api` | Standalone Nitro API + Better Auth, Postgres via Drizzle |
-| `@app-starter-kit/mobile` | `apps/mobile` | Expo / React Native app |
-| `@app-starter-kit/powersync` | `packages/powersync` | Shared PowerSync schema and connector (web + mobile) |
-| `@app-starter-kit/validation` | `packages/validation` | Shared Zod schemas (API input validation, type inference) |
-| `@app-starter-kit/tsconfig` | `packages/tsconfig` | Shared TypeScript base config |
-| `@app-starter-kit/e2e` | `e2e` | Playwright end-to-end tests (web) |
-| `@app-starter-kit/desktop-e2e` | `desktop-e2e` | WebdriverIO + tauri-driver end-to-end tests (desktop) |
+| `@kitchen-manager/web` | `apps/web` | TanStack Start web app (SSR); also the frontend the Tauri desktop shell wraps (`src-tauri/`) |
+| `@kitchen-manager/api` | `apps/api` | Standalone Nitro API + Better Auth, Postgres via Drizzle |
+| `@kitchen-manager/mobile` | `apps/mobile` | Expo / React Native app |
+| `@kitchen-manager/powersync` | `packages/powersync` | Shared PowerSync schema and connector (web + mobile) |
+| `@kitchen-manager/validation` | `packages/validation` | Shared Zod schemas (API input validation, type inference) |
+| `@kitchen-manager/tsconfig` | `packages/tsconfig` | Shared TypeScript base config |
+| `@kitchen-manager/e2e` | `e2e` | Playwright end-to-end tests (web) |
+| `@kitchen-manager/desktop-e2e` | `desktop-e2e` | WebdriverIO + tauri-driver end-to-end tests (desktop) |
 
 **Auth:** one API, three clients — web uses cookies; desktop and mobile use
 bearer tokens (native shells can't rely on cross-site cookies).
@@ -32,19 +32,45 @@ Traefik deploy and OpenTofu/Hetzner infra templates, Renovate.
 ## Quickstart
 
 Prereqs: Node 24+, pnpm 11+, Docker, and Rust (for the desktop build). On
-NixOS/Nix, `nix develop` provides the native toolchain.
+NixOS/Nix, `nix develop` provides the native toolchain. On macOS, a `Brewfile`
+covers the rest of the native dev tools (Bash 4+ for the pre-commit hook,
+CocoaPods for iOS builds, watchman, actionlint, gh):
+
+```sh
+brew bundle                                            # macOS only
+```
+
+For iOS specifically, also install Xcode (Mac App Store — Apple doesn't
+distribute it via brew) and run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
 
 ```sh
 cp .env.example .env                                   # then edit
 docker compose up -d                                   # Postgres + PowerSync
 pnpm install
-pnpm --filter @app-starter-kit/api db:migrate
-pnpm turbo dev --filter=@app-starter-kit/api --filter=@app-starter-kit/web
+pnpm --filter @kitchen-manager/api db:migrate
+pnpm turbo dev --filter=@kitchen-manager/api --filter=@kitchen-manager/web
 ```
 
-- **Desktop:** `pnpm --filter @app-starter-kit/web tauri dev`
-- **Mobile:** `pnpm --filter @app-starter-kit/mobile start` — the native auth
-  modules need an EAS dev build, so run `eas init` in `apps/mobile` first.
+- **Desktop:** `pnpm --filter @kitchen-manager/web tauri dev`
+- **Mobile:** `pnpm --filter @kitchen-manager/mobile exec expo run:ios` — first
+  build takes 2–5 min; subsequent runs use `pnpm --filter @kitchen-manager/mobile start`.
+
+### Headless Linux hosts (Hetzner / cloud workspace)
+
+For a box where the only prereq is Docker — e.g. a Hetzner server you run
+Claude Code on in remote-control mode — the compose file ships an optional
+`dev` service that supplies the Node + pnpm toolchain in-container. Clone the
+repo, copy `.env` over, then:
+
+```sh
+docker compose up -d
+docker compose exec dev pnpm install
+docker compose exec dev pnpm --filter @kitchen-manager/api db:migrate
+docker compose exec dev pnpm turbo dev --filter=@kitchen-manager/api --filter=@kitchen-manager/web
+```
+
+Ports 3000 (web) and 3001 (api) are forwarded to the host. Local macOS dev
+is unaffected — keep using the host `pnpm dev` loop above.
 
 ## Offline-first sync
 
@@ -54,7 +80,7 @@ This starter kit includes **PowerSync** for offline-first synchronization:
 - **Synced resource:** Notes table — a placeholder you'll replace with your own domain
 - **Bi-directional:** Local writes queue offline, sync upstream when connected
 - **Tombstones:** Soft-delete (deletedAt) propagates deletions across all devices
-- **Type-safe:** Shared schema via `@app-starter-kit/powersync`, one connector for web/mobile
+- **Type-safe:** Shared schema via `@kitchen-manager/powersync`, one connector for web/mobile
 
 ### How offline-first works
 
@@ -84,50 +110,41 @@ Everything else (auth, offline durability, sync plumbing) stays unchanged.
 
 | Surface | Tool | Command |
 |---|---|---|
-| Web | Playwright | `pnpm --filter @app-starter-kit/e2e test` |
-| Mobile | Maestro | `pnpm --filter @app-starter-kit/mobile test:e2e` (device/emulator) |
-| Desktop | WebdriverIO + tauri-driver | `pnpm --filter @app-starter-kit/desktop-e2e test:build` |
+| Web | Playwright | `pnpm --filter @kitchen-manager/e2e test` |
+| Mobile | Maestro | `pnpm --filter @kitchen-manager/mobile test:e2e` (device/emulator) |
+| Desktop | WebdriverIO + tauri-driver | `pnpm --filter @kitchen-manager/desktop-e2e test:build` |
 
 Each drives its own real runtime; see `desktop-e2e/README.md` for the desktop
 harness. CI runs web + desktop per-push and mobile nightly (`.github/workflows/`).
 
 ## Deployment
 
-The CI workflow (`deploy.yml`) is **currently disabled** — there's no production environment configured yet.
-Check and e2e jobs remain enabled.
+Two workflows, split for safety:
 
-### To enable production deployment
+- **`deploy.yml`** — CI on every push (typecheck, Biome, e2e). On a merge to `main`
+  it runs only a trivial `ready` handoff (checks already passed on the PR).
+- **`deploy-prod.yml`** — production deploy, triggered by `workflow_run` when
+  `deploy.yml` completes on `main`. Decoupled so branch-delete on merge can't
+  cancel the in-flight deploy.
 
-When you have infrastructure ready:
+Production runs on the per-environment stack in `deploy/` — see
+[`deploy/README.md`](deploy/README.md) for the model and file layout.
 
-1. **Set required GitHub secrets:**
-   - `DEPLOY_SSH_KEY` — SSH private key for the deploy user on your host
-   - `DEPLOY_HOST` — Hostname/IP of your production server (GitHub variable)
-   - `ORIGIN_CERT` — Cloudflare origin certificate (if using Cloudflare)
-   - `ORIGIN_KEY` — Cloudflare origin key (if using Cloudflare)
+### To enable production deployment on a fresh fork
 
-2. **Update the deploy job condition** in `.github/workflows/deploy.yml`:
-   
-   Change line ~78 from:
-   ```yaml
-   if: github.event_name == 'workflow_dispatch' && vars.PROD_DEPLOYMENT_ENABLED == 'true'
-   ```
-   
-   To:
-   ```yaml
-   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-   ```
-
-3. **Configure infrastructure** (optional):
-   - Update `deploy/docker-compose.yml` with your image registry and domain
-   - Set up Traefik labels (host routing, TLS)
-   - See `infra/` for OpenTofu templates (Hetzner example)
-
-The deploy job:
-- Builds Docker images for web (and optional API)
-- Pushes to GHCR
-- SSHes into your host and pulls/runs via docker-compose
-- Ships Traefik config + TLS certs
+1. Provision a host with `infra/` (OpenTofu, Hetzner example).
+2. Set the GitHub **secrets** (Settings → Secrets and variables → Actions):
+   - `DEPLOY_SSH_KEY` — private half of `infra/public_keys/deploy_key.pub`
+   - `ORIGIN_CERT` / `ORIGIN_KEY` — Cloudflare origin cert PEMs (wildcard preferred if you'll add preview envs)
+   - `PROD_POSTGRES_PASSWORD`, `PROD_BETTER_AUTH_SECRET`
+   - `PROD_RESEND_API_KEY` (only if you set `PROD_EMAIL_ENABLED=true`)
+3. Set the GitHub **variables**:
+   - `DEPLOY_HOST` — box IP or DNS name
+   - `BASE_DOMAIN` — your apex domain (e.g. `example.com`)
+   - `PROD_EMAIL_ENABLED` — `true` to enable Resend + email verification; default off
+4. Merge to `main`. Deploy Prod builds `web` + `api` + `api-migrate` images,
+   SSHes to the box, brings up the stateless platform stack (Traefik + shared
+   network), and runs `deploy/bin/up.sh prod`.
 
 ## Make it yours
 
@@ -140,17 +157,17 @@ Or change them by hand — the placeholders, per new project:
 
 - **App identity** — `apps/mobile/app.json` (`name`, `slug`, `scheme`, android
   `package`) and `apps/web/src-tauri/tauri.conf.json` (`productName`,
-  `identifier`, window `title`). Bundle IDs are `com.example.appstarterkit.*` —
+  `identifier`, window `title`). Bundle IDs are `com.example.kitchenmanager.*` —
   use your own reverse-domain.
 - **EAS** — run `eas init` in `apps/mobile` (the `extra.eas.projectId` was
   removed on purpose).
-- **Deploy / infra** — `deploy/docker-compose.yml` (image `ghcr.io/your-org/…`,
-  Traefik `Host(…)` = `example.com`), `infra/terraform.tfvars.example` →
-  `terraform.tfvars`, and `infra/public_keys/deploy_key.pub` (your CI deploy
-  key). CI secrets referenced in `.github/workflows/deploy.yml`: `DEPLOY_SSH_KEY`,
-  `ORIGIN_CERT`, `ORIGIN_KEY`, plus `RENOVATE_TOKEN`. See [Deployment](#deployment) for step-by-step re-enablement.
-- **Database / scheme** — the dev DB is `app_starter_kit`; the deep-link scheme
-  is `appstarterkit://`. Rename to taste.
+- **Deploy / infra** — `deploy/stack/docker-compose.yml` (per-env stack template),
+  `deploy/platform/docker-compose.yml` (shared Traefik), `infra/terraform.tfvars.example`
+  → `terraform.tfvars`, and `infra/public_keys/deploy_key.pub` (your CI deploy
+  key). CI secrets / vars referenced in `.github/workflows/deploy-prod.yml` — see
+  [Deployment](#deployment) for the full list.
+- **Database / scheme** — the dev DB is `kitchen_manager`; the deep-link scheme
+  is `kitchenmanager://`. Rename to taste.
 
 ## License
 

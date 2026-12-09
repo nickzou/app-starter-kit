@@ -23,7 +23,43 @@ allowBuilds:
   # PowerSync's local SQLite. wa-sqlite ships prebuilt WASM; its own native build
   # isn't needed — skip it.
   "@journeyapps/wa-sqlite": false
+  # eas-cli transitives. dtrace-provider is a macOS/Solaris dtrace instrumentation
+  # hook EAS CLI doesn't actually need; protobufjs' postinstall is codegen the
+  # JS path doesn't rely on. Skip both.
+  dtrace-provider: false
+  protobufjs: false
 
 minimumReleaseAgeExclude:
   - expo-constants@57.0.9
   - expo-linking@57.0.5
+  - '@expo/ui@57.0.20'
+  - expo-glass-effect@57.0.4
+  - expo-router@57.0.23
+  - expo-modules-core@57.0.19
+  - expo-modules-jsi@57.1.1
+  - '@storybook/builder-vite@10.6.7'
+  - '@storybook/react-dom-shim@10.6.7'
+  - '@storybook/react-vite@10.6.7'
+  - '@storybook/react@10.6.7'
+  - storybook-addon-pseudo-states@10.6.7
+  - storybook@10.6.7
+
+# Force a single React across the workspace. Without this, the release-age
+# policy handed @kitchen-manager/api-client an older react than apps/web, so
+# @trpc/tanstack-react-query bound to a *second* React copy — crashing SSR with
+# "Cannot read properties of null (reading 'useMemo')". One version means one
+# copy.
+overrides:
+  react: 19.2.8
+  react-dom: 19.2.8
+  # @expo/ui@57.0.19/20 ship a half-finished "ContentOrigin" feature — the code
+  # references types (ContentOriginRegistry, ShadowNodeProxy.setContentOrigin,
+  # .clearContentOrigin) that don't exist in the published tarball, breaking
+  # `expo run:ios`. Pinning back until Expo ships a fix. Nothing in this app
+  # imports from @expo/ui — it only exists as a transitive peer of expo-router.
+  "@expo/ui": 57.0.5
+  # @expo/ui@57.0.5 pulls react-native-worklets@0.13, which renamed
+  # WorkletRuntime::executeSync → runSync. expo-modules-core resolved to 57.0.8,
+  # whose WorkletsAdapter still calls the old name and fails to compile.
+  # 57.0.19 (still in the same 57.x line) uses the new API.
+  expo-modules-core: ^57.0.19
